@@ -68,18 +68,22 @@ Steps used for each file:
 **Goal:** Find the salaries of all hospital employees and the shareholder details of the hospital.
 
 **How it was done:**
-1. Ran `exiftool` against the decrypted PDFs and found a metadata clue: `Creator: Mediroza CMS 1.4.2` — confirming the backend CMS platform.
-2. Used this lead to run directory brute-forcing (`ffuf`) against the web root with a common wordlist.
-3. Filtered genuine hits from shared-hosting noise by checking real HTTP status codes (`curl -I`) — most `301` redirects were generic cPanel catch-alls, but `/staff/` and `/old/` returned real `200 OK` responses.
-4. Found that both directories had **directory listing (autoindex) enabled**:
+1. Ran `exiftool` against all three decrypted PDFs. `patient_report_3.pdf` contained the key clue in its **Comments** field, left behind by an internal staff member:
+   > *"DB backup moved to /old before site migration, do not delete"*
+   >
+   > Author: `j.malik`
+2. This directly disclosed the existence and location of a legacy backup directory (`/old/`) on the production server.
+3. Cross-referenced the `Author` field (`j.malik`) against the later-recovered `staff` table — confirmed to match **Jameel Malik, IT Systems Administrator**, the staff member who had evidently left the note.
+4. Independently confirmed the exposure via directory brute-forcing (`ffuf`) against the web root, filtering genuine hits from shared-hosting noise by checking real HTTP status codes (`curl -I`) — most `301` redirects were generic cPanel catch-alls, but `/staff/` and `/old/` returned real `200 OK` responses.
+5. Found that both directories had **directory listing (autoindex) enabled**:
    - `/staff/` exposed `login.php`
    - `/old/` exposed an unauthenticated, downloadable database backup: `mediroza_db_backup_2019.sql`
-5. Downloaded the SQL backup directly (no authentication required) and inspected it.
-6. The file contained two tables:
+6. Downloaded the SQL backup directly (no authentication required) and inspected it.
+7. The file contained two tables:
    - **`staff`** — 30 records: full name, job title, department, email, phone, national ID number, monthly salary (ZAR), date joined
    - **`shareholders`** — 10 records: shareholder name, share percentage, shares held, share class
 
-**Result:** ✅ Full staff salary data and shareholder equity structure recovered via an exposed, unauthenticated backup directory — the critical data exposure this milestone was looking for.
+**Result:** ✅ Full staff salary data and shareholder equity structure recovered via an exposed, unauthenticated backup directory — the critical data exposure this milestone was looking for. The discovery trail (PDF metadata → staff member's own note → staff database confirming his identity) provided a fully corroborated, end-to-end evidence chain.
 
 ---
 
